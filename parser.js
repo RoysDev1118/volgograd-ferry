@@ -82,11 +82,34 @@ async function run() {
   const vlgNow = getVolgogradNow();
   const currentHour = vlgNow.getHours();
 
-  const res = await fetch(PORT_URL, {
-    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; VolgogradFerryBot/1.0)' }
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const html = await res.text();
+  let html = null;
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(PORT_URL, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'ru-RU,ru;q=0.9'
+        },
+        signal: AbortSignal.timeout(15000)
+      });
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      html = await res.text();
+      break;
+    } catch (err) {
+      console.warn(`Попытка ${attempt}/3 не удалась:`, err.message);
+      if (attempt < 3) {
+        await new Promise(r => setTimeout(r, 5000));
+      }
+    }
+  }
+
+  if (!html) {
+    console.log('Сайт ppv34.ru временно недоступен, пропускаем обновление без ошибки.');
+    return;
+  }
   const $ = cheerio.load(html);
 
   // Удаляем все таблицы во временной копии, чтобы вытащить чистые текстовые блоки перед ними
